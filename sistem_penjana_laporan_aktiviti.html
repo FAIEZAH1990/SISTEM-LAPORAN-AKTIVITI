@@ -83,7 +83,22 @@
           <button class="bg-teal-700 hover:bg-teal-800 text-white rounded-2xl py-3 font-black" type="submit">Jana Laporan</button>
           <button id="saveDraftBtn" class="bg-amber-500 hover:bg-amber-600 text-white rounded-2xl py-3 font-black" type="button">Simpan Draf</button>
         </div>
+        <div class="grid grid-cols-2 gap-3">
+          <button id="exportBtn" class="bg-sky-600 hover:bg-sky-700 text-white rounded-2xl py-3 font-black" type="button">Export Backup</button>
+          <label class="bg-white hover:bg-slate-50 border rounded-2xl py-3 font-black text-center cursor-pointer">Import Backup
+            <input id="importFile" type="file" accept="application/json" class="hidden" />
+          </label>
+        </div>
       </form>
+
+      <div class="mt-6 border-t pt-4">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <h3 class="font-black text-teal-800">📁 Laporan Tersimpan</h3>
+          <span id="savedCount" class="text-xs font-bold text-slate-500">0 laporan</span>
+        </div>
+        <p class="text-xs text-slate-500 mb-3">Simpanan ini berada dalam browser/peranti ini. Untuk pindah ke komputer lain, guna Export Backup.</p>
+        <div id="savedReports" class="space-y-2 max-h-72 overflow-auto pr-1"></div>
+      </div>
     </section>
 
     <section>
@@ -156,7 +171,9 @@
   <script>
     const $ = id => document.getElementById(id);
     const fields = ['tajuk','tarikh','masa','tempat','objektif','hasil','susulan','nama','jawatan'];
+    const STORAGE_KEY = 'laporanAktivitiReportsV2';
     let selectedImages = [];
+    let currentReportId = null;
 
     function formatDate(dateString) {
       if (!dateString) return '-';
@@ -165,6 +182,76 @@
     }
     function todayMs() { return new Date().toLocaleDateString('ms-MY', { day:'numeric', month:'long', year:'numeric' }); }
     $('docDate').textContent = todayMs();
+
+    function getReports() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+      catch(e) { return []; }
+    }
+    function setReports(reports) { localStorage.setItem(STORAGE_KEY, JSON.stringify(reports)); }
+
+    function getData() {
+      const data = {};
+      fields.forEach(f => data[f] = $(f).value);
+      data.images = selectedImages;
+      data.id = currentReportId || ('laporan_' + Date.now());
+      data.updatedAt = new Date().toISOString();
+      return data;
+    }
+    function setData(data) {
+      fields.forEach(f => $(f).value = data[f] || '');
+      selectedImages = data.images || [];
+      currentReportId = data.id || null;
+      renderPreview();
+      if (data.tajuk) generateReport(false);
+    }
+
+    function saveCurrentDraft(showAlert=true) {
+      const data = getData();
+      currentReportId = data.id;
+      const reports = getReports();
+      const index = reports.findIndex(r => r.id === data.id);
+      if (index >= 0) reports[index] = data; else reports.unshift(data);
+      reports.sort((a,b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+      setReports(reports);
+      renderSavedReports();
+      if (showAlert) alert('Draf berjaya disimpan. Boleh buka semula daripada senarai Laporan Tersimpan.');
+    }
+
+    function renderSavedReports() {
+      const reports = getReports();
+      $('savedCount').textContent = reports.length + ' laporan';
+      $('savedReports').innerHTML = '';
+      if (!reports.length) {
+        $('savedReports').innerHTML = '<div class="text-sm text-slate-500 bg-slate-50 rounded-xl p-3">Belum ada laporan disimpan.</div>';
+        return;
+      }
+      reports.forEach(report => {
+        const item = document.createElement('div');
+        item.className = 'border rounded-2xl p-3 bg-slate-50';
+        const updated = new Date(report.updatedAt).toLocaleString('ms-MY', { dateStyle:'medium', timeStyle:'short' });
+        item.innerHTML = `
+          <div class="font-black text-sm text-slate-800">${report.tajuk || 'Tanpa tajuk'}</div>
+          <div class="text-xs text-slate-500">${formatDate(report.tarikh)} · dikemaskini ${updated}</div>
+          <div class="grid grid-cols-3 gap-2 mt-2">
+            <button class="load px-2 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold">Buka</button>
+            <button class="copy px-2 py-2 rounded-xl bg-white border text-xs font-bold">Salin</button>
+            <button class="delete px-2 py-2 rounded-xl bg-red-600 text-white text-xs font-bold">Padam</button>
+          </div>`;
+        item.querySelector('.load').onclick = () => setData(report);
+        item.querySelector('.copy').onclick = () => {
+          const clone = {...report, id:'laporan_' + Date.now(), tajuk:(report.tajuk || 'Laporan') + ' (Salinan)', updatedAt:new Date().toISOString()};
+          const reports = getReports(); reports.unshift(clone); setReports(reports); renderSavedReports();
+        };
+        item.querySelector('.delete').onclick = () => {
+          if (confirm('Padam laporan ini daripada simpanan browser?')) {
+            setReports(getReports().filter(r => r.id !== report.id));
+            if (currentReportId === report.id) currentReportId = null;
+            renderSavedReports();
+          }
+        };
+        $('savedReports').appendChild(item);
+      });
+    }
 
     function renderPreview() {
       $('imagePreview').innerHTML = '';
@@ -180,6 +267,7 @@
     $('images').addEventListener('change', e => {
       const files = Array.from(e.target.files).slice(0, 3 - selectedImages.length);
       files.forEach(file => {
+        if (!file.type.startsWith('image/')) return;
         const reader = new FileReader();
         reader.onload = ev => { selectedImages.push(ev.target.result); renderPreview(); };
         reader.readAsDataURL(file);
@@ -187,7 +275,9 @@
       e.target.value = '';
     });
 
-    function generateReport() {
+    function generateReport(autoSave=true) {
+      const required = ['tajuk','tarikh','masa','tempat','objektif','hasil','nama'];
+      for (const f of required) { if (!$(f).value.trim()) { $(f).focus(); return; } }
       $('rTajuk').textContent = $('tajuk').value.trim();
       $('rTarikh').textContent = formatDate($('tarikh').value);
       $('rMasa').textContent = $('masa').value.trim();
@@ -205,30 +295,52 @@
         $('rGallery').appendChild(div);
       }
       $('downloadBtn').disabled = false; $('printBtn').disabled = false; $('editBtn').disabled = false;
-      localStorage.setItem('laporanAktivitiData', JSON.stringify(getData()));
+      if (autoSave) saveCurrentDraft(false);
     }
 
-    function getData() {
-      const data = {}; fields.forEach(f => data[f] = $(f).value); data.images = selectedImages; return data;
-    }
-    function setData(data) {
-      fields.forEach(f => $(f).value = data[f] || ''); selectedImages = data.images || []; renderPreview();
-    }
-
-    $('reportForm').addEventListener('submit', e => { e.preventDefault(); if(e.target.reportValidity()) generateReport(); });
+    $('reportForm').addEventListener('submit', e => { e.preventDefault(); if(e.target.reportValidity()) generateReport(true); });
     $('downloadBtn').onclick = () => {
-      const opt = { margin:0, filename: `Laporan_Aktiviti_${($('tajuk').value || 'Sekolah').replaceAll(' ','_')}.pdf`, image:{type:'jpeg', quality:0.98}, html2canvas:{scale:2, useCORS:true}, jsPDF:{unit:'mm', format:'a4', orientation:'portrait'} };
+      const safeTitle = ($('tajuk').value || 'Sekolah').replace(/[\\/:*?"<>|]/g,'').replaceAll(' ','_');
+      const opt = { margin:0, filename: `Laporan_Aktiviti_${safeTitle}.pdf`, image:{type:'jpeg', quality:0.98}, html2canvas:{scale:2, useCORS:true}, jsPDF:{unit:'mm', format:'a4', orientation:'portrait'} };
       html2pdf().set(opt).from($('report')).save();
     };
     $('printBtn').onclick = () => window.print();
     $('editBtn').onclick = () => window.scrollTo({top:0, behavior:'smooth'});
-    $('saveDraftBtn').onclick = () => { localStorage.setItem('laporanAktivitiData', JSON.stringify(getData())); alert('Draf berjaya disimpan dalam browser ini.'); };
+    $('saveDraftBtn').onclick = () => saveCurrentDraft(true);
     $('newBtn').onclick = () => {
-      if(confirm('Kosongkan borang dan mulakan laporan baharu?')) { fields.forEach(f => $(f).value=''); selectedImages=[]; renderPreview(); localStorage.removeItem('laporanAktivitiData'); }
+      if(confirm('Kosongkan borang dan mulakan laporan baharu?')) {
+        fields.forEach(f => $(f).value=''); selectedImages=[]; currentReportId=null; renderPreview();
+        $('rTajuk').textContent='Sila jana laporan'; $('downloadBtn').disabled=true; $('printBtn').disabled=true; $('editBtn').disabled=true;
+      }
     };
+    $('exportBtn').onclick = () => {
+      const blob = new Blob([JSON.stringify(getReports(), null, 2)], {type:'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'backup_laporan_aktiviti.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    };
+    $('importFile').addEventListener('change', e => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          if (!Array.isArray(imported)) throw new Error('Format tidak sah');
+          const current = getReports();
+          const map = new Map(current.map(r => [r.id, r]));
+          imported.forEach(r => { if (r && r.id) map.set(r.id, r); });
+          setReports(Array.from(map.values()).sort((a,b)=>new Date(b.updatedAt)-new Date(a.updatedAt)));
+          renderSavedReports(); alert('Backup berjaya diimport.');
+        } catch(err) { alert('Fail backup tidak sah.'); }
+      };
+      reader.readAsText(file); e.target.value='';
+    });
 
-    const saved = localStorage.getItem('laporanAktivitiData');
-    if (saved) { try { setData(JSON.parse(saved)); } catch(e) {} }
+    renderSavedReports();
+    const reports = getReports();
+    if (reports[0]) setData(reports[0]);
   </script>
 </body>
 </html>
