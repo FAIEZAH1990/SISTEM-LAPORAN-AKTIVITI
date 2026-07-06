@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Penjana Laporan Aktiviti Automatik</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    :root { --teal:#0f766e; --teal2:#14b8a6; --soft:#ecfeff; }
+    body { font-family: Arial, Helvetica, sans-serif; background:#f1f5f9; }
+    .a4-page { width: 210mm; min-height: 297mm; max-height: 297mm; background:white; margin:auto; box-shadow:0 12px 35px rgba(15,23,42,.16); overflow:hidden; position:relative; }
+    .report-section-title { color:var(--teal); font-weight:800; letter-spacing:.02em; }
+    .field-card { border:1px solid #ccfbf1; background:#f8fffe; border-radius:14px; padding:10px 12px; }
+    .photo-box { aspect-ratio: 4/3; border-radius:14px; overflow:hidden; border:2px solid #ccfbf1; background:#f8fafc; display:flex; align-items:center; justify-content:center; }
+    .photo-box img { width:100%; height:100%; object-fit:cover; }
+    @media print {
+      body * { visibility:hidden; }
+      #report, #report * { visibility:visible; }
+      #report { position:absolute; left:0; top:0; box-shadow:none; width:210mm; height:297mm; }
+      .no-print { display:none !important; }
+      @page { size:A4; margin:0; }
+    }
+    @media (max-width: 900px) {
+      .a4-page { width:100%; min-height:auto; max-height:none; transform:none; }
+    }
+  </style>
+</head>
+<body class="min-h-screen text-slate-800">
+  <header class="no-print bg-gradient-to-r from-teal-800 to-teal-500 text-white py-6 px-4 shadow-lg">
+    <div class="max-w-6xl mx-auto">
+      <h1 class="text-2xl md:text-4xl font-black">Sistem Penjana Laporan Aktiviti Automatik</h1>
+      <p class="mt-2 text-teal-50">Isi borang → Jana Laporan → Cetak atau Download PDF</p>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-4 md:p-6 grid lg:grid-cols-[430px_1fr] gap-6">
+    <section class="no-print bg-white rounded-3xl shadow-xl border border-teal-100 p-5 h-fit">
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <h2 class="text-xl font-black text-teal-800">Borang Laporan</h2>
+        <button id="newBtn" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-semibold text-sm">Laporan Baru</button>
+      </div>
+
+      <form id="reportForm" class="space-y-4">
+        <div>
+          <h3 class="font-bold text-teal-700 mb-2">Maklumat Program</h3>
+          <label class="block text-sm font-semibold">Tajuk Program *</label>
+          <input required id="tajuk" class="w-full mt-1 p-3 rounded-xl border focus:outline-teal-600" placeholder="Contoh: Program Dakwah Walk 3 Citra" />
+          <div class="grid grid-cols-2 gap-3 mt-3">
+            <div><label class="block text-sm font-semibold">Tarikh *</label><input required id="tarikh" type="date" class="w-full mt-1 p-3 rounded-xl border focus:outline-teal-600" /></div>
+            <div><label class="block text-sm font-semibold">Masa *</label><input required id="masa" class="w-full mt-1 p-3 rounded-xl border focus:outline-teal-600" placeholder="8.00 - 10.00 pagi" /></div>
+          </div>
+          <label class="block text-sm font-semibold mt-3">Tempat *</label>
+          <input required id="tempat" class="w-full mt-1 p-3 rounded-xl border focus:outline-teal-600" placeholder="Surau / Dewan / Kelas" />
+        </div>
+
+        <div>
+          <h3 class="font-bold text-teal-700 mb-2">Objektif & Penilaian</h3>
+          <label class="block text-sm font-semibold">Objektif Program *</label>
+          <textarea required id="objektif" rows="3" class="w-full mt-1 p-3 rounded-xl border focus:outline-teal-600" placeholder="Nyatakan objektif program..."></textarea>
+          <label class="block text-sm font-semibold mt-3">Hasil / Penilaian *</label>
+          <textarea required id="hasil" rows="3" class="w-full mt-1 p-3 rounded-xl border focus:outline-teal-600" placeholder="Nyatakan hasil atau penilaian program..."></textarea>
+          <label class="block text-sm font-semibold mt-3">Tindakan Susulan</label>
+          <textarea id="susulan" rows="2" class="w-full mt-1 p-3 rounded-xl border focus:outline-teal-600" placeholder="Jika ada..."></textarea>
+        </div>
+
+        <div>
+          <h3 class="font-bold text-teal-700 mb-2">Gambar Aktiviti</h3>
+          <input id="images" type="file" accept="image/*" multiple class="w-full p-3 rounded-xl border bg-slate-50" />
+          <p class="text-xs text-slate-500 mt-1">Maksimum 3 gambar. Boleh preview dan padam.</p>
+          <div id="imagePreview" class="grid grid-cols-3 gap-2 mt-3"></div>
+        </div>
+
+        <div>
+          <h3 class="font-bold text-teal-700 mb-2">Maklumat Penyedia</h3>
+          <label class="block text-sm font-semibold">Nama Penyedia *</label>
+          <input required id="nama" class="w-full mt-1 p-3 rounded-xl border focus:outline-teal-600" placeholder="Nama guru / penyedia" />
+          <label class="block text-sm font-semibold mt-3">Jawatan</label>
+          <input id="jawatan" class="w-full mt-1 p-3 rounded-xl border focus:outline-teal-600" placeholder="Contoh: Setiausaha Panitia Pendidikan Islam" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 pt-2">
+          <button class="bg-teal-700 hover:bg-teal-800 text-white rounded-2xl py-3 font-black" type="submit">Jana Laporan</button>
+          <button id="saveDraftBtn" class="bg-amber-500 hover:bg-amber-600 text-white rounded-2xl py-3 font-black" type="button">Simpan Draf</button>
+        </div>
+      </form>
+    </section>
+
+    <section>
+      <div class="no-print flex flex-wrap gap-3 mb-4">
+        <button id="downloadBtn" class="px-5 py-3 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-black disabled:opacity-40" disabled>Download PDF</button>
+        <button id="printBtn" class="px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-900 text-white font-black disabled:opacity-40" disabled>Cetak</button>
+        <button id="editBtn" class="px-5 py-3 rounded-2xl bg-white hover:bg-slate-50 border font-black disabled:opacity-40" disabled>Edit Semula</button>
+      </div>
+
+      <article id="report" class="a4-page">
+        <div class="h-full flex flex-col">
+          <div class="bg-gradient-to-r from-teal-800 to-teal-500 text-white px-10 py-7 relative overflow-hidden">
+            <div class="absolute right-[-50px] top-[-50px] w-52 h-52 bg-white/10 rounded-full"></div>
+            <p class="text-sm tracking-widest font-bold uppercase">Laporan Aktiviti Sekolah</p>
+            <h1 id="rTajuk" class="text-3xl font-black mt-2 leading-tight">Sila jana laporan</h1>
+            <div class="mt-4 flex flex-wrap gap-3 text-sm font-semibold">
+              <span class="bg-white/20 rounded-full px-4 py-1">📅 Tarikh Dokumen: <b id="docDate"></b></span>
+              <span class="bg-white/20 rounded-full px-4 py-1">🏫 SMK INANAM</span>
+            </div>
+          </div>
+
+          <div class="px-10 py-6 flex-1">
+            <div class="grid grid-cols-2 gap-4 mb-5">
+              <div class="field-card"><div class="text-xs text-slate-500 font-bold">TARIKH PROGRAM</div><div id="rTarikh" class="font-black text-lg">-</div></div>
+              <div class="field-card"><div class="text-xs text-slate-500 font-bold">MASA</div><div id="rMasa" class="font-black text-lg">-</div></div>
+              <div class="field-card col-span-2"><div class="text-xs text-slate-500 font-bold">TEMPAT</div><div id="rTempat" class="font-black text-lg">-</div></div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-4 mb-5">
+              <section class="rounded-2xl border border-teal-100 p-4 bg-teal-50/60">
+                <h2 class="report-section-title">🎯 Objektif</h2>
+                <p id="rObjektif" class="mt-2 text-sm leading-relaxed whitespace-pre-line">-</p>
+              </section>
+              <section class="rounded-2xl border border-teal-100 p-4 bg-white">
+                <h2 class="report-section-title">✅ Hasil / Penilaian</h2>
+                <p id="rHasil" class="mt-2 text-sm leading-relaxed whitespace-pre-line">-</p>
+              </section>
+              <section class="rounded-2xl border border-teal-100 p-4 bg-teal-50/60">
+                <h2 class="report-section-title">📌 Tindakan Susulan</h2>
+                <p id="rSusulan" class="mt-2 text-sm leading-relaxed whitespace-pre-line">Tiada</p>
+              </section>
+            </div>
+
+            <section>
+              <h2 class="report-section-title mb-3">🖼️ Galeri Gambar Aktiviti</h2>
+              <div id="rGallery" class="grid grid-cols-3 gap-3">
+                <div class="photo-box text-slate-400 text-sm">Gambar 1</div>
+                <div class="photo-box text-slate-400 text-sm">Gambar 2</div>
+                <div class="photo-box text-slate-400 text-sm">Gambar 3</div>
+              </div>
+            </section>
+          </div>
+
+          <footer class="px-10 py-5 border-t border-teal-100 bg-slate-50 grid grid-cols-2 gap-6 items-end">
+            <div>
+              <p class="text-xs font-bold text-slate-500">DISEDIAKAN OLEH</p>
+              <p id="rNama" class="font-black text-teal-800 text-lg">-</p>
+              <p id="rJawatan" class="text-sm text-slate-600">-</p>
+            </div>
+            <div class="text-right text-xs text-slate-500">
+              <p>Dijana secara automatik melalui Sistem Penjana Laporan Aktiviti</p>
+              <p class="font-bold text-teal-700">Mesra cetakan A4 | PDF | Responsif</p>
+            </div>
+          </footer>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const fields = ['tajuk','tarikh','masa','tempat','objektif','hasil','susulan','nama','jawatan'];
+    let selectedImages = [];
+
+    function formatDate(dateString) {
+      if (!dateString) return '-';
+      const d = new Date(dateString + 'T00:00:00');
+      return d.toLocaleDateString('ms-MY', { day:'numeric', month:'long', year:'numeric' });
+    }
+    function todayMs() { return new Date().toLocaleDateString('ms-MY', { day:'numeric', month:'long', year:'numeric' }); }
+    $('docDate').textContent = todayMs();
+
+    function renderPreview() {
+      $('imagePreview').innerHTML = '';
+      selectedImages.forEach((src, index) => {
+        const box = document.createElement('div');
+        box.className = 'relative rounded-xl overflow-hidden border bg-slate-50';
+        box.innerHTML = `<img src="${src}" class="w-full h-20 object-cover"><button type="button" aria-label="Padam gambar" class="absolute top-1 right-1 bg-red-600 text-white rounded-full w-6 h-6 text-xs font-bold">×</button>`;
+        box.querySelector('button').onclick = () => { selectedImages.splice(index,1); renderPreview(); };
+        $('imagePreview').appendChild(box);
+      });
+    }
+
+    $('images').addEventListener('change', e => {
+      const files = Array.from(e.target.files).slice(0, 3 - selectedImages.length);
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = ev => { selectedImages.push(ev.target.result); renderPreview(); };
+        reader.readAsDataURL(file);
+      });
+      e.target.value = '';
+    });
+
+    function generateReport() {
+      $('rTajuk').textContent = $('tajuk').value.trim();
+      $('rTarikh').textContent = formatDate($('tarikh').value);
+      $('rMasa').textContent = $('masa').value.trim();
+      $('rTempat').textContent = $('tempat').value.trim();
+      $('rObjektif').textContent = $('objektif').value.trim();
+      $('rHasil').textContent = $('hasil').value.trim();
+      $('rSusulan').textContent = $('susulan').value.trim() || 'Tiada';
+      $('rNama').textContent = $('nama').value.trim();
+      $('rJawatan').textContent = $('jawatan').value.trim() || 'Penyedia Laporan';
+      $('rGallery').innerHTML = '';
+      for (let i=0; i<3; i++) {
+        const div = document.createElement('div');
+        div.className = 'photo-box text-slate-400 text-sm';
+        div.innerHTML = selectedImages[i] ? `<img src="${selectedImages[i]}" alt="Gambar aktiviti ${i+1}">` : `Gambar ${i+1}`;
+        $('rGallery').appendChild(div);
+      }
+      $('downloadBtn').disabled = false; $('printBtn').disabled = false; $('editBtn').disabled = false;
+      localStorage.setItem('laporanAktivitiData', JSON.stringify(getData()));
+    }
+
+    function getData() {
+      const data = {}; fields.forEach(f => data[f] = $(f).value); data.images = selectedImages; return data;
+    }
+    function setData(data) {
+      fields.forEach(f => $(f).value = data[f] || ''); selectedImages = data.images || []; renderPreview();
+    }
+
+    $('reportForm').addEventListener('submit', e => { e.preventDefault(); if(e.target.reportValidity()) generateReport(); });
+    $('downloadBtn').onclick = () => {
+      const opt = { margin:0, filename: `Laporan_Aktiviti_${($('tajuk').value || 'Sekolah').replaceAll(' ','_')}.pdf`, image:{type:'jpeg', quality:0.98}, html2canvas:{scale:2, useCORS:true}, jsPDF:{unit:'mm', format:'a4', orientation:'portrait'} };
+      html2pdf().set(opt).from($('report')).save();
+    };
+    $('printBtn').onclick = () => window.print();
+    $('editBtn').onclick = () => window.scrollTo({top:0, behavior:'smooth'});
+    $('saveDraftBtn').onclick = () => { localStorage.setItem('laporanAktivitiData', JSON.stringify(getData())); alert('Draf berjaya disimpan dalam browser ini.'); };
+    $('newBtn').onclick = () => {
+      if(confirm('Kosongkan borang dan mulakan laporan baharu?')) { fields.forEach(f => $(f).value=''); selectedImages=[]; renderPreview(); localStorage.removeItem('laporanAktivitiData'); }
+    };
+
+    const saved = localStorage.getItem('laporanAktivitiData');
+    if (saved) { try { setData(JSON.parse(saved)); } catch(e) {} }
+  </script>
+</body>
+</html>
